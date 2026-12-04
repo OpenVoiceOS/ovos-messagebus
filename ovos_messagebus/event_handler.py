@@ -56,6 +56,10 @@ class MessageBusEventHandler(WebSocketHandler):
             parsed = json.loads(message)
         except Exception:
             return False
+        if not isinstance(parsed, dict):
+            # OVOS-MSG-1 §6.1: not a Message, so drop it and keep the connection
+            LOG.warning("dropping a frame that is valid JSON but not an object")
+            return True
         context = parsed.get("context")
         if not isinstance(context, dict):
             return False

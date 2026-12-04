@@ -25,8 +25,13 @@ from ovos_bus_client.client import MessageBusClient
 from ovos_bus_client.message import Message
 
 from ovos_messagebus.__main__ import _run_bus
+from ovos_messagebus.event_handler import MessageBusEventHandler
 
 FakeConfig = namedtuple('FakeConfig', ['host', 'port', 'route', 'ssl'])
+
+# valid JSON whose top level is not an object, so json.loads does not
+# return a dict for any of them
+NON_OBJECT_JSON_FRAMES = ["[1, 2]", '"hello"', "42", "true", "null"]
 
 
 def _free_port() -> int:
@@ -122,6 +127,40 @@ class TestMalformedCarrierIntegration(unittest.TestCase):
                 ws_a.close()
         finally:
             client_b.close()
+
+
+    def test_non_object_json_frames_are_dropped_and_connection_survives(self):
+        ws_b = self._new_raw_ws()
+        ws_b.settimeout(5)
+        self.assertEqual(json.loads(ws_b.recv())["type"], "connected")
+        ws_a = self._new_raw_ws()
+        ws_a.settimeout(5)
+        self.assertEqual(json.loads(ws_a.recv())["type"], "connected")
+        try:
+            for i, frame in enumerate(NON_OBJECT_JSON_FRAMES):
+                with self.subTest(frame=frame):
+                    ws_a.send(frame)
+                    # the next frame each client gets is the follow-up, so
+                    # the non-object frame reached nobody and the sender's
+                    # connection is still open
+                    followup = Message(f"nonobject.roundtrip.{i}",
+                                       data={"n": i}).serialize()
+                    ws_a.send(followup)
+                    self.assertEqual(ws_b.recv(), followup)
+                    self.assertEqual(ws_a.recv(), followup)
+        finally:
+            ws_a.close()
+            ws_b.close()
+
+
+class TestNonObjectCarrierGuard(unittest.TestCase):
+    """The carrier guard drops valid non-object JSON."""
+
+    def test_guard_drops_non_object_json(self):
+        for frame in NON_OBJECT_JSON_FRAMES:
+            with self.subTest(frame=frame):
+                self.assertTrue(
+                    MessageBusEventHandler._reject_malformed_carrier(None, frame))
 
 
 if __name__ == '__main__':

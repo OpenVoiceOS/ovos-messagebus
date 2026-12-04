@@ -106,7 +106,7 @@ DEBUG: <msg_type> source: [...] destination: [...]
 
 The bus excludes message types listed in `filter_logs` from this log (default: `["gui.status.request", "gui.page.upload"]`).
 
-Filter mode does **not** affect message delivery. The bus still broadcasts every message to every client, including malformed or non-OVOS frames that fail deserialization. It logs deserialization failures at DEBUG level and forwards the raw payload unchanged (`MessageBusEventHandler.on_message`, `event_handler.py:61`).
+Filter mode does **not** affect message delivery. The bus still broadcasts every message to every client, including frames that are not JSON. Two kinds of frame are dropped in every mode: valid JSON that is not an object, and a Message whose `context.session` is present but is not an object. It logs deserialization failures at DEBUG level and forwards the raw payload unchanged (`MessageBusEventHandler.on_message`, `event_handler.py:61`).
 
 ---
 
