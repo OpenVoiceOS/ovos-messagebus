@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.1a7](https://github.com/OpenVoiceOS/ovos-messagebus/tree/0.2.1a7) (2026-12-04)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-messagebus/compare/0.2.1a6...0.2.1a7)
+
+**Merged pull requests:**
+
+- ci: remove the unit\_tests workflow, which never starts [\#82](https://github.com/OpenVoiceOS/ovos-messagebus/pull/82) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.2.1a6](https://github.com/OpenVoiceOS/ovos-messagebus/tree/0.2.1a6) (2026-09-26)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-messagebus/compare/0.2.1a5...0.2.1a6)
