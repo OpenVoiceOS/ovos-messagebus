@@ -129,13 +129,7 @@ class TestMalformedCarrierIntegration(unittest.TestCase):
             client_b.close()
 
 
-    def _assert_not_session_rejection(self, raw_frame):
-        parsed = json.loads(raw_frame)
-        if isinstance(parsed, dict) and \
-                parsed.get("type") == "ovos.session.rejected":
-            self.fail(f"unexpected ovos.session.rejected frame: {raw_frame}")
-
-    def test_non_object_json_frames_relay_and_connection_survives(self):
+    def test_non_object_json_frames_are_dropped_and_connection_survives(self):
         ws_b = self._new_raw_ws()
         ws_b.settimeout(5)
         self.assertEqual(json.loads(ws_b.recv())["type"], "connected")
@@ -146,13 +140,9 @@ class TestMalformedCarrierIntegration(unittest.TestCase):
             for i, frame in enumerate(NON_OBJECT_JSON_FRAMES):
                 with self.subTest(frame=frame):
                     ws_a.send(frame)
-                    relayed_to_b = ws_b.recv()
-                    relayed_to_a = ws_a.recv()
-                    self.assertEqual(relayed_to_b, frame)
-                    self.assertEqual(relayed_to_a, frame)
-                    self._assert_not_session_rejection(relayed_to_b)
-                    self._assert_not_session_rejection(relayed_to_a)
-                    # a well-formed frame on the same socket still relays
+                    # the next frame each client gets is the follow-up, so
+                    # the non-object frame reached nobody and the sender's
+                    # connection is still open
                     followup = Message(f"nonobject.roundtrip.{i}",
                                        data={"n": i}).serialize()
                     ws_a.send(followup)
@@ -164,14 +154,13 @@ class TestMalformedCarrierIntegration(unittest.TestCase):
 
 
 class TestNonObjectCarrierGuard(unittest.TestCase):
-    """The carrier guard treats valid non-object JSON as not rejected."""
+    """The carrier guard drops valid non-object JSON."""
 
-    def test_guard_returns_false_for_non_object_json(self):
+    def test_guard_drops_non_object_json(self):
         for frame in NON_OBJECT_JSON_FRAMES:
             with self.subTest(frame=frame):
-                rejected = MessageBusEventHandler._reject_malformed_carrier(
-                    None, frame)
-                self.assertFalse(rejected)
+                self.assertTrue(
+                    MessageBusEventHandler._reject_malformed_carrier(None, frame))
 
 
 if __name__ == '__main__':
