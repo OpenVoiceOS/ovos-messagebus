@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.4a3](https://github.com/OpenVoiceOS/ovos-messagebus/tree/0.2.4a3) (2026-12-05)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-messagebus/compare/0.2.4a2...0.2.4a3)
+
+**Merged pull requests:**
+
+- docs: make the max\_msg\_size default consistent [\#95](https://github.com/OpenVoiceOS/ovos-messagebus/pull/95) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.2.4a2](https://github.com/OpenVoiceOS/ovos-messagebus/tree/0.2.4a2) (2026-12-05)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-messagebus/compare/0.2.4a1...0.2.4a2)
