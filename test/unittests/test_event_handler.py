@@ -298,7 +298,7 @@ class TestNonDictContextIsRelayed:
             event_handler.client_connections.clear()
             event_handler.client_connections.extend(original)
 
-    @pytest.mark.parametrize("payload", ["zzz", "{broken", ""])
+    @pytest.mark.parametrize("payload", ["zzz", "{broken", "", "[" * 100000])
     def test_non_json_frame_is_dropped(self, payload):
         handler, event_handler, original = self._make_handler_with_clients()
         try:

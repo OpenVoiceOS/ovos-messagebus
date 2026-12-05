@@ -1,6 +1,6 @@
 # OVOS MessageBus
 
-`ovos-messagebus` is the WebSocket message bus server for OpenVoiceOS. Every OVOS service connects to this bus and exchanges `Message` objects with it. The bus does not route messages. It broadcasts each message to every connected client. It drops three kinds of frame: a frame that is not JSON, a frame that is valid JSON but not an object, and a Message whose `context.session` is present, not null, and not an object. For the second kind, it broadcasts `ovos.session.rejected` to every client.
+`ovos-messagebus` is the WebSocket message bus server for OpenVoiceOS. Every OVOS service connects to this bus and exchanges `Message` objects with it. The bus does not route messages. It broadcasts each message to every connected client. It drops three kinds of frame: a frame that is not JSON, a frame that is valid JSON but not an object, and a Message whose `context.session` is present, not null, and not an object. For the third kind, it broadcasts `ovos.session.rejected` to every client.
 
 ## Install
 

@@ -43,7 +43,7 @@ def carrier_rejection(message: str) -> list[str] | None:
     """
     try:
         parsed = json.loads(message)
-    except ValueError:
+    except (ValueError, RecursionError):  # RecursionError: deeply nested JSON
         LOG.warning("dropping a frame that is not JSON")
         return []
     if not isinstance(parsed, dict):
