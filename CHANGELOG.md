@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.4a1](https://github.com/OpenVoiceOS/ovos-messagebus/tree/0.2.4a1) (2026-12-05)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-messagebus/compare/0.2.3a2...0.2.4a1)
+
+**Merged pull requests:**
+
+- fix: drop a frame that is not JSON instead of relaying it [\#89](https://github.com/OpenVoiceOS/ovos-messagebus/pull/89) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.2.3a2](https://github.com/OpenVoiceOS/ovos-messagebus/tree/0.2.3a2) (2026-12-05)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-messagebus/compare/0.2.3a1...0.2.3a2)
