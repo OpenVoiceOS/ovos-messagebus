@@ -393,3 +393,21 @@ class TestHandlerDelivery:
                    return_value={"websocket": {"filter": True}}):
             handler.on_message(raw)
         assert [m.data for m in got] == [{"e": 1}]
+
+    @pytest.mark.parametrize("filter_on", [False, True])
+    def test_json_that_is_not_a_message_logs_no_exception(self, filter_on):
+        from ovos_messagebus import event_handler
+        handler = _make_handler()
+        handler.write_message = MagicMock()
+        handler.on("foo.bar", lambda m: None)
+        original = list(event_handler.client_connections)
+        event_handler.client_connections[:] = [handler]
+        try:
+            with patch("ovos_messagebus.event_handler.Configuration",
+                       return_value={"websocket": {"filter": filter_on}}), \
+                    patch("ovos_messagebus.event_handler.LOG") as log:
+                handler.on_message("{}")
+        finally:
+            event_handler.client_connections[:] = original
+        log.exception.assert_not_called()
+        handler.write_message.assert_called_once_with("{}")
