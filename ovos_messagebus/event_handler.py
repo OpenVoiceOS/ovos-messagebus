@@ -101,7 +101,10 @@ class MessageBusEventHandler(WebSocketHandler):
             return
         if not self.filter:
             try:
-                self.emitter.emit(message)
+                # deserialize only when a handler exists, to keep the frame path cheap
+                if self.emitter.event_names():
+                    deserialized_message = Message.deserialize(message)
+                    self.emitter.emit(deserialized_message.msg_type, deserialized_message)
             except Exception as e:
                 LOG.exception(e)
                 traceback.print_exc(file=sys.stdout)

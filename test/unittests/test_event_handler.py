@@ -338,3 +338,27 @@ class TestEmit:
         handler = _make_handler()
         assert handler.check_origin("http://any.origin") is True
         assert handler.check_origin("") is True
+
+
+class TestHandlerDelivery:
+    """MessageBusEventHandler.on() handlers run whatever `filter` is."""
+
+    @pytest.mark.parametrize("filter_on", [False, True])
+    def test_on_handler_receives_message(self, filter_on):
+        from ovos_bus_client.message import Message
+        from ovos_messagebus import event_handler
+        handler = _make_handler()
+        handler.write_message = MagicMock()
+        got = []
+        handler.on("foo.bar", got.append)
+        raw = Message("foo.bar", {"x": 1}).serialize()
+        original = list(event_handler.client_connections)
+        event_handler.client_connections[:] = [handler]
+        try:
+            with patch("ovos_messagebus.event_handler.Configuration",
+                       return_value={"websocket": {"filter": filter_on}}):
+                handler.on_message(raw)
+        finally:
+            event_handler.client_connections[:] = original
+        assert [(m.msg_type, m.data) for m in got] == [("foo.bar", {"x": 1})]
+        handler.write_message.assert_called_once_with(raw)
