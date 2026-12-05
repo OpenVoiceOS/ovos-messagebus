@@ -50,7 +50,7 @@ Default: 10 MB.
 
 ### Broadcast behavior
 
-The bus is a fan-out. It does no routing and no topic subscriptions at the server level. The bus forwards each message from a client to every client. It drops two kinds of frame: a frame that is valid JSON but not an object, and a Message whose `context.session` is present, not null, and not an object. For the second kind, it broadcasts `ovos.session.rejected` to every client. Subscription filtering happens entirely in the client library (`ovos-bus-client`).
+The bus is a fan-out. It does no routing and no topic subscriptions at the server level. The bus forwards each message from a client to every client. It drops three kinds of frame: a frame that is not JSON, a frame that is valid JSON but not an object, and a Message whose `context.session` is present, not null, and not an object. For the second kind, it broadcasts `ovos.session.rejected` to every client. Subscription filtering happens entirely in the client library (`ovos-bus-client`).
 
 ---
 

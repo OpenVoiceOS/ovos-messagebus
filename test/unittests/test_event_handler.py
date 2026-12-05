@@ -133,14 +133,16 @@ class TestOnMessage:
             event_handler.client_connections.clear()
             event_handler.client_connections.extend(original)
 
-    def test_filter_true_broadcasts_malformed_json(self):
-        """Malformed frames must still be broadcast even when filter=True."""
+    def test_filter_true_drops_non_json_frame(self):
+        """A frame that is not JSON is dropped before filter-mode handling."""
         handler, event_handler, original = self._make_handler_with_clients()
         try:
             ws_cfg = {"websocket": {"filter": True, "filter_logs": []}}
             with patch("ovos_messagebus.event_handler.Configuration", return_value=ws_cfg):
-                handler.on_message("not-valid-json")
-            handler.write_message.assert_called_once_with("not-valid-json")
+                with patch("ovos_messagebus.event_handler.Message") as msg_mock:
+                    handler.on_message("not-valid-json")
+            handler.write_message.assert_not_called()
+            msg_mock.deserialize.assert_not_called()
         finally:
             event_handler.client_connections.clear()
             event_handler.client_connections.extend(original)
@@ -296,14 +298,21 @@ class TestNonDictContextIsRelayed:
             event_handler.client_connections.clear()
             event_handler.client_connections.extend(original)
 
-    def test_invalid_json_is_relayed(self):
+    @pytest.mark.parametrize("payload", ["zzz", "{broken", ""])
+    def test_non_json_frame_is_dropped(self, payload):
         handler, event_handler, original = self._make_handler_with_clients()
         try:
             ws_cfg = {"websocket": {"filter": False}}
-            payload = "not-valid-json"
+            emitted = []
+            handler.emitter.on("zzz", lambda *a: emitted.append(a))
             with patch("ovos_messagebus.event_handler.Configuration", return_value=ws_cfg):
                 handler.on_message(payload)
-            handler.write_message.assert_called_once_with(payload)
+            handler.write_message.assert_not_called()
+            assert emitted == []
+            valid = json.dumps({"type": "test", "data": {}, "context": {}})
+            with patch("ovos_messagebus.event_handler.Configuration", return_value=ws_cfg):
+                handler.on_message(valid)
+            handler.write_message.assert_called_once_with(valid)
         finally:
             event_handler.client_connections.clear()
             event_handler.client_connections.extend(original)
