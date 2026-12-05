@@ -35,6 +35,7 @@ Initial "connected" msg    ✓            ✓
 Fan-out to all clients     ✓ (incl.     ✓ (incl.
 (including sender)          sender)      sender)
 Optional msg filtering     ✓            ✓
+Inbound frame guard        ✓            ✓
 max_msg_size config        ✓            ✗ (not exposed in Python API)
 SSL (server-terminated)    ✓            ✗ (not exposed in Python API)
 Per-handler emitter (.on)  ✓            ✗ (Tornado-specific; not used externally)
@@ -61,6 +62,7 @@ import time
 from ovos_bus_client.message import Message
 from ovos_bus_client.session import SessionManager
 from ovos_config import Configuration
+from ovos_messagebus.event_handler import carrier_rejection
 from ovos_messagebus.load_config import load_message_bus_config
 from ovos_utils import wait_for_exit_signal
 from ovos_utils.log import LOG, init_service_logger
@@ -142,8 +144,16 @@ def _build_server(config) -> WebsocketServer:  # noqa: ANN001
 
         Mirrors :meth:`MessageBusEventHandler.on_message` — the raw JSON
         string is forwarded **unmodified**, including to the sender
-        (``exclude_self=False``, which is the webrockets default).
+        (``exclude_self=False``, which is the webrockets default). Frames
+        refused by :func:`~ovos_messagebus.event_handler.carrier_rejection`
+        are not relayed.
         """
+        rejection = carrier_rejection(data)
+        if rejection is not None:
+            for frame in rejection:
+                conn.broadcast([_GLOBAL_ROOM], frame, exclude_self=False)
+            return
+
         if filter_enabled:
             try:
                 msg = Message.deserialize(data)
