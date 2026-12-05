@@ -105,7 +105,6 @@ class MessageBusEventHandler(WebSocketHandler):
             except Exception as e:
                 LOG.exception(e)
                 traceback.print_exc(file=sys.stdout)
-                pass
         else:
             try:
                 deserialized_message = Message.deserialize(message)
@@ -125,7 +124,6 @@ class MessageBusEventHandler(WebSocketHandler):
             except Exception as e:
                 LOG.exception(e)
                 traceback.print_exc(file=sys.stdout)
-                pass
 
         for client in client_connections:
             client.write_message(message)
@@ -139,8 +137,7 @@ class MessageBusEventHandler(WebSocketHandler):
         client_connections.remove(self)
 
     def emit(self, channel_message):
-        if (hasattr(channel_message, 'serialize') and
-                callable(getattr(channel_message, 'serialize'))):
+        if callable(getattr(channel_message, 'serialize', None)):
             self.write_message(channel_message.serialize())
         else:
             self.write_message(json.dumps(channel_message))
