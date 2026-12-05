@@ -36,14 +36,16 @@ def carrier_rejection(message: str) -> list[str] | None:
     be dropped, and the result lists the frames to broadcast to all clients
     (empty: drop silently).
 
+    * a frame that does not parse as JSON is dropped (OVOS-MSG-1 §6.1)
     * valid JSON that is not an object is dropped (OVOS-MSG-1 §6.1)
     * a `context.session` that is present, not None and not an object is
       dropped with an `ovos.session.rejected` broadcast (OVOS-SESSION-1 §2.5)
     """
     try:
         parsed = json.loads(message)
-    except Exception:
-        return None
+    except (ValueError, RecursionError):  # RecursionError: deeply nested JSON
+        LOG.warning("dropping a frame that is not JSON")
+        return []
     if not isinstance(parsed, dict):
         LOG.warning("dropping a frame that is valid JSON but not an object")
         return []

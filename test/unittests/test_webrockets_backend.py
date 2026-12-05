@@ -248,19 +248,25 @@ class TestOnMessage(unittest.TestCase):
         _, kwargs = conn.broadcast.call_args
         self.assertFalse(kwargs.get("exclude_self", False))
 
-    def test_broadcast_called_even_on_malformed_json(self):
-        """Non-OVOS or malformed messages must still be forwarded."""
-        handler = self._get_handler()
-        conn = _make_conn()
-        handler(conn, "not-json")
-        conn.broadcast.assert_called_once()
+    def test_non_json_frames_are_dropped(self):
+        for filter_ in (False, True):
+            for frame in ("zzz", "{broken", "", "not-json"):
+                with self.subTest(frame=frame, filter_=filter_):
+                    handler = self._get_handler(filter_=filter_)
+                    conn = _make_conn()
+                    handler(conn, frame)
+                    conn.broadcast.assert_not_called()
+                    conn.send.assert_not_called()
+                    conn.close.assert_not_called()
 
-    def test_non_json_frame_is_broadcast_verbatim(self):
+    def test_valid_message_is_relayed_after_non_json_frame(self):
         handler = self._get_handler()
         conn = _make_conn()
-        handler(conn, "not-json")
+        handler(conn, "zzz")
+        payload = '{"type":"test.msg","data":{},"context":{}}'
+        handler(conn, payload)
         conn.broadcast.assert_called_once_with(
-            [_GLOBAL_ROOM], "not-json", exclude_self=False
+            [_GLOBAL_ROOM], payload, exclude_self=False
         )
 
     def test_non_object_json_frames_are_dropped(self):
