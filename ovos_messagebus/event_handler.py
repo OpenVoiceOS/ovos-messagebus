@@ -71,7 +71,10 @@ class MessageBusEventHandler(WebSocketHandler):
         super().__init__(application, request, **kwargs)
         self.emitter = EventEmitter()
 
+    _has_handlers = False
+
     def on(self, event_name, handler):
+        self._has_handlers = True
         self.emitter.on(event_name, handler)
 
     @property
@@ -99,28 +102,26 @@ class MessageBusEventHandler(WebSocketHandler):
     def on_message(self, message):
         if self._reject_malformed_carrier(message):
             return
-        if not self.filter:
-            try:
-                self.emitter.emit(message)
-            except Exception as e:
-                LOG.exception(e)
-                traceback.print_exc(file=sys.stdout)
-        else:
+        filtering = self.filter
+        deserialized_message = None
+        # with the filter off, deserialize only when a handler exists
+        if filtering or self._has_handlers:
             try:
                 deserialized_message = Message.deserialize(message)
             except Exception:
-                LOG.debug("MessageBusEventHandler: failed to deserialize message for filtering")
-                deserialized_message = None
+                LOG.debug("MessageBusEventHandler: failed to deserialize message")
 
-            if deserialized_message is not None and deserialized_message.msg_type not in self.filter_logs:
-                LOG.debug(deserialized_message.msg_type +
+        if deserialized_message is not None:
+            msg_type = deserialized_message.msg_type
+            if filtering and msg_type not in self.filter_logs:
+                LOG.debug(msg_type +
                           f' source: {deserialized_message.context.get("source", [])}' +
                           f' destination: {deserialized_message.context.get("destination", [])}\n'
                           f'SESSION: {SessionManager.get(deserialized_message).serialize()}')
-
             try:
-                if deserialized_message is not None:
-                    self.emitter.emit(deserialized_message.msg_type, deserialized_message)
+                # pyee raises on an "error" event that has no listener
+                if self.emitter.listeners(msg_type):
+                    self.emitter.emit(msg_type, deserialized_message)
             except Exception as e:
                 LOG.exception(e)
                 traceback.print_exc(file=sys.stdout)

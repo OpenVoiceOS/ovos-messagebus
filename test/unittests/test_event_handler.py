@@ -338,3 +338,76 @@ class TestEmit:
         handler = _make_handler()
         assert handler.check_origin("http://any.origin") is True
         assert handler.check_origin("") is True
+
+
+class TestHandlerDelivery:
+    """MessageBusEventHandler.on() handlers run whatever `filter` is."""
+
+    @pytest.mark.parametrize("filter_on", [False, True])
+    def test_on_handler_receives_message(self, filter_on):
+        from ovos_bus_client.message import Message
+        from ovos_messagebus import event_handler
+        handler = _make_handler()
+        handler.write_message = MagicMock()
+        got = []
+        handler.on("foo.bar", got.append)
+        raw = Message("foo.bar", {"x": 1}).serialize()
+        original = list(event_handler.client_connections)
+        event_handler.client_connections[:] = [handler]
+        try:
+            with patch("ovos_messagebus.event_handler.Configuration",
+                       return_value={"websocket": {"filter": filter_on}}):
+                handler.on_message(raw)
+        finally:
+            event_handler.client_connections[:] = original
+        assert [(m.msg_type, m.data) for m in got] == [("foo.bar", {"x": 1})]
+        handler.write_message.assert_called_once_with(raw)
+
+    @pytest.mark.parametrize("filter_on", [False, True])
+    def test_error_message_without_listener_logs_no_exception(self, filter_on):
+        from ovos_bus_client.message import Message
+        from ovos_messagebus import event_handler
+        handler = _make_handler()
+        handler.write_message = MagicMock()
+        handler.on("other", lambda m: None)
+        raw = Message("error", {"e": 1}).serialize()
+        original = list(event_handler.client_connections)
+        event_handler.client_connections[:] = [handler]
+        try:
+            with patch("ovos_messagebus.event_handler.Configuration",
+                       return_value={"websocket": {"filter": filter_on}}), \
+                    patch("ovos_messagebus.event_handler.LOG") as log:
+                handler.on_message(raw)
+        finally:
+            event_handler.client_connections[:] = original
+        log.exception.assert_not_called()
+        handler.write_message.assert_called_once_with(raw)
+
+    def test_error_message_reaches_error_listener(self):
+        from ovos_bus_client.message import Message
+        handler = _make_handler()
+        got = []
+        handler.on("error", got.append)
+        raw = Message("error", {"e": 1}).serialize()
+        with patch("ovos_messagebus.event_handler.Configuration",
+                   return_value={"websocket": {"filter": True}}):
+            handler.on_message(raw)
+        assert [m.data for m in got] == [{"e": 1}]
+
+    @pytest.mark.parametrize("filter_on", [False, True])
+    def test_json_that_is_not_a_message_logs_no_exception(self, filter_on):
+        from ovos_messagebus import event_handler
+        handler = _make_handler()
+        handler.write_message = MagicMock()
+        handler.on("foo.bar", lambda m: None)
+        original = list(event_handler.client_connections)
+        event_handler.client_connections[:] = [handler]
+        try:
+            with patch("ovos_messagebus.event_handler.Configuration",
+                       return_value={"websocket": {"filter": filter_on}}), \
+                    patch("ovos_messagebus.event_handler.LOG") as log:
+                handler.on_message("{}")
+        finally:
+            event_handler.client_connections[:] = original
+        log.exception.assert_not_called()
+        handler.write_message.assert_called_once_with("{}")
