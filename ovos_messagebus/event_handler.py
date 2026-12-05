@@ -104,7 +104,8 @@ class MessageBusEventHandler(WebSocketHandler):
                 # deserialize only when a handler exists, to keep the frame path cheap
                 if self.emitter.event_names():
                     deserialized_message = Message.deserialize(message)
-                    self.emitter.emit(deserialized_message.msg_type, deserialized_message)
+                    if self.emitter.listeners(deserialized_message.msg_type):
+                        self.emitter.emit(deserialized_message.msg_type, deserialized_message)
             except Exception as e:
                 LOG.exception(e)
                 traceback.print_exc(file=sys.stdout)
@@ -122,7 +123,7 @@ class MessageBusEventHandler(WebSocketHandler):
                           f'SESSION: {SessionManager.get(deserialized_message).serialize()}')
 
             try:
-                if deserialized_message is not None:
+                if deserialized_message is not None and self.emitter.listeners(deserialized_message.msg_type):
                     self.emitter.emit(deserialized_message.msg_type, deserialized_message)
             except Exception as e:
                 LOG.exception(e)
