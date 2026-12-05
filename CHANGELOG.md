@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.3a2](https://github.com/OpenVoiceOS/ovos-messagebus/tree/0.2.3a2) (2026-12-05)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-messagebus/compare/0.2.3a1...0.2.3a2)
+
+**Merged pull requests:**
+
+- docs: the bus drops non-object frames and malformed session carriers [\#85](https://github.com/OpenVoiceOS/ovos-messagebus/pull/85) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.2.3a1](https://github.com/OpenVoiceOS/ovos-messagebus/tree/0.2.3a1) (2026-12-05)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-messagebus/compare/0.2.2a1...0.2.3a1)
