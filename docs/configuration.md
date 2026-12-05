@@ -90,16 +90,16 @@ The webrockets backend does not terminate TLS itself. It has no cert or key para
 ### `max_msg_size`
 
 **Type:** integer (megabytes)
-**Default:** `10`
+**Default:** `25` (the value in `ovos_config/mycroft.conf`)
 **Source:** `event_handler.py` → `MessageBusEventHandler.max_message_size`
 
 The maximum WebSocket frame size in megabytes. The server computes it as:
 
 ```python
-config.get("websocket", {}).get("max_msg_size", 25) * 1024 * 1024
+config.get("websocket", {}).get("max_msg_size", 10) * 1024 * 1024
 ```
 
-Default per `ovos_config/mycroft.conf`: `25` MB. Messages larger than this limit cause Tornado to close the connection. Increase this value if you pass large payloads (for example base64-encoded images through `gui.page.upload`).
+The code falls back to `10` MB only when no loaded configuration sets the key. The `ovos_config/mycroft.conf` file sets `25` MB. Messages larger than the limit cause Tornado to close the connection. Increase this value if you pass large payloads (for example base64-encoded images through `gui.page.upload`).
 
 ---
 

@@ -44,7 +44,7 @@ Returns the configured maximum WebSocket message size in bytes:
 config.get("websocket", {}).get("max_msg_size", 10) * 1024 * 1024
 ```
 
-Default: 10 MB.
+The code falls back to 10 MB when no loaded configuration sets the key. The `mycroft.conf` file of ovos-config sets 25 MB.
 
 ---
 
