@@ -1,56 +1,18 @@
 """Optional webrockets backend for ovos-messagebus.
 
-Replaces the Tornado WebSocket server with a Rust-powered webrockets server
-(https://github.com/ploMP4/webrockets) while keeping identical OVOS protocol
-semantics: every message published by any client is broadcast to all clients.
+Serves the bus with a webrockets server (https://github.com/ploMP4/webrockets)
+in place of Tornado. Every client joins one room, ``_GLOBAL_ROOM``, and each
+message a client sends is broadcast to that room, the sender included.
 
-Install the extra dependency::
+Needs the extra: ``pip install "ovos-messagebus[webrockets]"``. Run it with
+``python -m ovos_messagebus.backends.webrockets_backend``, or call :func:`main`.
 
-    pip install "ovos-messagebus[webrockets]"
+Limitations (``docs/backends.md`` has the full comparison with Tornado):
 
-Run as a drop-in replacement::
-
-    python -m ovos_messagebus.backends.webrockets_backend
-
-Or call :func:`main` directly with the same lifecycle hooks as Tornado::
-
-    from ovos_messagebus.backends.webrockets_backend import main
-    main()
-
-Architecture
-------------
-webrockets uses a room-based broadcast model.  All clients are placed in a
-single room (``_GLOBAL_ROOM``) via the route's ``default_group`` so that
-``conn.broadcast([_GLOBAL_ROOM], message)`` fans out to every subscriber —
-equivalent to the explicit loop in
-``ovos_messagebus.event_handler.MessageBusEventHandler.on_message``.
-
-Backwards-compatibility matrix
--------------------------------
-=========================  ===========  ===========
-Feature                    Tornado      webrockets
-=========================  ===========  ===========
-Port / route               configurable configurable
-Initial "connected" msg    ✓            ✓
-Fan-out to all clients     ✓ (incl.     ✓ (incl.
-(including sender)          sender)      sender)
-Optional msg filtering     ✓            ✓
-Inbound frame guard        ✓            ✓
-max_msg_size config        ✓            ✗ (not exposed in Python API)
-SSL (server-terminated)    ✓            ✗ (not exposed in Python API)
-Per-handler emitter (.on)  ✓            ✗ (Tornado-specific; not used externally)
-=========================  ===========  ===========
-
-Limitations
------------
-* ``max_msg_size`` is silently ignored; large messages are NOT capped.
-* This backend does not terminate TLS itself. To serve ``wss://``, either run
-  the Tornado backend (``ovos_messagebus.__main__``), which terminates TLS
-  directly via ``websocket.ssl`` / ``websocket.ssl_cert`` /
-  ``websocket.ssl_key``, or put a TLS-terminating reverse proxy (nginx/caddy)
-  in front of this backend.
-* The internal ``MessageBusEventHandler.on()`` / ``emitter`` API is not
-  replicated because it is only used by the Tornado server internally.
+* ``max_msg_size`` is ignored; large messages are NOT capped.
+* No TLS. To serve ``wss://``, run the Tornado backend or put a
+  TLS-terminating reverse proxy in front of this backend.
+* ``MessageBusEventHandler.on()`` / ``emitter`` have no equivalent.
 """
 
 from __future__ import annotations
@@ -76,30 +38,13 @@ except ImportError as exc:  # pragma: no cover
         "Run: pip install 'ovos-messagebus[webrockets]'"
     ) from exc
 
-# Single broadcast room — every client is placed here via `default_group` on
-# create_route(), so conn.broadcast([_GLOBAL_ROOM], msg) reaches everyone.
 _GLOBAL_ROOM: str = "__ovos_bus__"
 
 
 def _build_server(config) -> WebsocketServer:  # noqa: ANN001
-    """Construct and configure a :class:`WebsocketServer` matching *config*.
+    """Return a server for the ``MessageBusConfig`` *config*, not started.
 
-    Parameters
-    ----------
-    config:
-        A ``MessageBusConfig`` namedtuple as returned by
-        :func:`ovos_messagebus.load_config.load_message_bus_config`.
-        Used fields: ``host``, ``port``, ``route``.
-
-    Returns
-    -------
-    WebsocketServer
-        Ready-to-start server with the OVOS fan-out route registered.
-
-    Notes
-    -----
-    ``config.ssl`` and ``config.max_msg_size`` are **not** forwarded to
-    webrockets — see module-level backwards-compatibility table.
+    Raises RuntimeError when ``config.ssl`` is truthy.
     """
     ovos_cfg: dict = Configuration().get("websocket", {})
     filter_enabled: bool = ovos_cfg.get("filter", False)
@@ -121,11 +66,10 @@ def _build_server(config) -> WebsocketServer:  # noqa: ANN001
 
     server = WebsocketServer(host=config.host, port=config.port)
 
-    # Normalise route path — webrockets expects no leading slash and no scheme.
+    # webrockets expects a route with no leading slash.
     route_path = config.route.lstrip("/")
 
-    # default_group auto-joins every new connection to _GLOBAL_ROOM, so the
-    # @connect handler only needs to send the greeting.
+    # default_group makes every new connection join _GLOBAL_ROOM.
     route = server.create_route(route_path, default_group=_GLOBAL_ROOM)
 
     @route.connect(when="after")  # type: ignore[arg-type]
@@ -140,13 +84,10 @@ def _build_server(config) -> WebsocketServer:  # noqa: ANN001
 
     @route.receive  # type: ignore[arg-type]
     def _on_message(conn, data: str) -> None:  # noqa: ANN001
-        """Fan-out every incoming message to all connected clients.
+        """Relay the raw frame to every client, the sender included.
 
-        Mirrors :meth:`MessageBusEventHandler.on_message` — the raw JSON
-        string is forwarded **unmodified**, including to the sender
-        (``exclude_self=False``, which is the webrockets default). Frames
-        refused by :func:`~ovos_messagebus.event_handler.carrier_rejection`
-        are not relayed.
+        Frames that :func:`~ovos_messagebus.event_handler.carrier_rejection`
+        refuses are not relayed.
         """
         rejection = carrier_rejection(data)
         if rejection is not None:
@@ -167,8 +108,6 @@ def _build_server(config) -> WebsocketServer:  # noqa: ANN001
             except Exception:
                 LOG.debug("webrockets: failed to deserialize message for filtering")
 
-        # Broadcast to the global room; exclude_self=False ensures the sender
-        # also receives its own message, matching Tornado behaviour.
         conn.broadcast([_GLOBAL_ROOM], data, exclude_self=False)
 
     @route.disconnect  # type: ignore[arg-type]
@@ -207,11 +146,9 @@ def main(
     error_hook=on_error,
     stopping_hook=on_stopping,
 ) -> None:
-    """Drop-in replacement for :func:`ovos_messagebus.__main__.main`.
+    """Run the bus; takes the same hooks as :func:`ovos_messagebus.__main__.main`.
 
-    Accepts identical lifecycle hooks (``ready_hook``, ``error_hook``,
-    ``stopping_hook``) so callers that inject custom hooks continue to work
-    without modification.
+    ``error_hook`` gets the error text when the server cannot be built.
     """
     reset_sigint_handler()
     init_service_logger("bus")

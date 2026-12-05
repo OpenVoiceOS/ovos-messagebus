@@ -13,22 +13,13 @@
 # limitations under the License.
 """Self-signed TLS certificate generation for the messagebus wss:// listener.
 
-Bundled here instead of depending on ``ovos-utils`` because the equivalent
-helper that used to live there (``ovos_utils.security.create_self_signed_cert``)
-generates a 1024-bit RSA key signed with SHA-1, which OpenSSL 3 (the default
-on modern Debian/Ubuntu/Fedora) refuses to load at all
-(``[SSL: EE_KEY_TOO_SMALL] ee key too small``). It is also being removed
-from ``ovos-utils`` upstream. This module generates RSA-2048/SHA-256 with a
-subjectAltName extension instead, which is both loadable and accepted by
-modern TLS clients (which require SAN and ignore the certificate CN).
+``ovos_utils.security.create_self_signed_cert`` writes a 1024-bit RSA key
+signed with SHA-1, which OpenSSL 3 refuses to load
+(``[SSL: EE_KEY_TOO_SMALL] ee key too small``). This module writes
+RSA-2048/SHA-256 with a subjectAltName, which TLS clients require.
 
-Uses the ``cryptography`` library directly rather than pyOpenSSL's legacy
-``crypto.X509``/``crypto.X509Extension`` API: pyOpenSSL >= 26 removed
-``X509.add_extensions()`` entirely (it now delegates to ``cryptography``
-internally), so building extensions through the old API is not
-forward-compatible. ``cryptography`` is pyOpenSSL's own hard dependency and
-is always present wherever it is installed, and its ``CertificateBuilder``
-is the maintained way to add a ``SubjectAlternativeName``.
+It uses ``cryptography`` directly because pyOpenSSL >= 26 has no
+``X509.add_extensions()``.
 """
 from datetime import datetime, timedelta, timezone
 from ipaddress import ip_address
@@ -39,29 +30,16 @@ from typing import Tuple
 
 
 def create_self_signed_cert(cert_dir: str, name: str = "ovos-messagebus") -> Tuple[str, str]:
-    """Create (or reuse) a self-signed certificate/key pair.
+    """Create a self-signed certificate/key pair, or reuse the one on disk.
 
-    Generates an RSA-2048 key signed with SHA-256, with a subjectAltName
-    extension covering the local hostname, ``localhost`` and ``127.0.0.1``
-    so modern TLS clients (which require SAN and ignore CN) accept it.
-
-    If both the certificate and key already exist in ``cert_dir``, this is
-    a no-op and the existing pair is reused - restarts don't regenerate a
-    fresh cert/key on every boot.
-
-    Args:
-        cert_dir: directory to read/write the cert and key from. Created
-            if it does not already exist.
-        name: base filename (without extension) for the cert/key pair.
+    The subjectAltName covers the local hostname, ``localhost`` and
+    ``127.0.0.1``. ``cert_dir`` is created when it does not exist.
 
     Returns:
-        (cert_path, key_path) tuple of absolute paths to the PEM files.
+        (cert_path, key_path) of the PEM files ``<name>.crt`` and ``<name>.key``.
 
     Raises:
-        ImportError: if 'cryptography' (installed via the 'ssl' extra,
-            `pip install "ovos-messagebus[ssl]"`) is not available. Callers
-            should treat this as fatal for the ssl:// path rather than
-            falling back to an insecure ws:// listener.
+        ImportError: 'cryptography' (the 'ssl' extra) is not installed.
     """
     from cryptography import x509
     from cryptography.hazmat.primitives import hashes, serialization
