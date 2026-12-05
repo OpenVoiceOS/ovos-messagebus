@@ -28,7 +28,7 @@
     (clients via ovos-bus-client)
 ```
 
-Every message is a JSON-serialized `Message(type, data, context)` object. The bus does not filter or route messages. It broadcasts each message to every connected client.
+Every message is a JSON-serialized `Message(type, data, context)` object. The bus does not route messages. It broadcasts each message to every connected client. It drops two kinds of frame: a frame that is valid JSON but not an object, and a Message whose `context.session` is present, not null, and not an object. For the second kind, it broadcasts `ovos.session.rejected` to every client.
 
 ---
 

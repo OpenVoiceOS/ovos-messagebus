@@ -1,6 +1,6 @@
 # Bus events
 
-`ovos-messagebus` is a **pure fan-out broker**. It does not publish, filter, or transform any messages. It forwards every message from one client to every connected client, verbatim. This page documents the message types that flow through the bus in a standard OVOS deployment.
+`ovos-messagebus` is a **fan-out broker**. It does not transform messages. It forwards each message from one client to every connected client, verbatim. It drops two kinds of frame: a frame that is valid JSON but not an object, and a Message whose `context.session` is present, not null, and not an object. For the second kind, it broadcasts `ovos.session.rejected` to every client. This page documents the message types that flow through the bus in a standard OVOS deployment.
 
 The bus itself recognizes only one special message type: `connected` (sent to a new client immediately after it opens a WebSocket connection). Every other message type is an application-level concern of the services that connect to the bus.
 
