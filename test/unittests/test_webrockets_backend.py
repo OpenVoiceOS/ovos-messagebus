@@ -255,6 +255,60 @@ class TestOnMessage(unittest.TestCase):
         handler(conn, "not-json")
         conn.broadcast.assert_called_once()
 
+    def test_non_json_frame_is_broadcast_verbatim(self):
+        handler = self._get_handler()
+        conn = _make_conn()
+        handler(conn, "not-json")
+        conn.broadcast.assert_called_once_with(
+            [_GLOBAL_ROOM], "not-json", exclude_self=False
+        )
+
+    def test_non_object_json_frames_are_dropped(self):
+        handler = self._get_handler()
+        for frame in ('[1, 2]', '"hello"', '42', 'true', 'null'):
+            with self.subTest(frame=frame):
+                conn = _make_conn()
+                handler(conn, frame)
+                conn.broadcast.assert_not_called()
+                conn.send.assert_not_called()
+
+    def test_malformed_session_is_rejected_with_one_broadcast(self):
+        handler = self._get_handler()
+        conn = _make_conn()
+        payload = json.dumps({"type": "recognizer_loop:utterance", "data": {},
+                              "context": {"session": "oops",
+                                          "utterance_id": "u-1"}})
+        handler(conn, payload)
+        conn.broadcast.assert_called_once()
+        args, kwargs = conn.broadcast.call_args
+        self.assertEqual(args[0], [_GLOBAL_ROOM])
+        self.assertFalse(kwargs["exclude_self"])
+        rejection = json.loads(args[1])
+        self.assertEqual(rejection["type"], "ovos.session.rejected")
+        self.assertEqual(rejection["data"],
+                         {"msg_type": "recognizer_loop:utterance",
+                          "reason": "malformed_carrier"})
+        self.assertEqual(rejection["context"], {"utterance_id": "u-1"})
+
+    def test_rejection_omits_utterance_id_when_absent(self):
+        handler = self._get_handler()
+        conn = _make_conn()
+        handler(conn, '{"type":"x","data":{},"context":{"session":[1]}}')
+        rejection = json.loads(conn.broadcast.call_args[0][1])
+        self.assertEqual(rejection["context"], {})
+
+    def test_null_and_object_session_are_broadcast_verbatim(self):
+        handler = self._get_handler()
+        for session in (None, {"session_id": "s"}):
+            with self.subTest(session=session):
+                conn = _make_conn()
+                payload = json.dumps({"type": "x", "data": {},
+                                      "context": {"session": session}})
+                handler(conn, payload)
+                conn.broadcast.assert_called_once_with(
+                    [_GLOBAL_ROOM], payload, exclude_self=False
+                )
+
     @patch("ovos_messagebus.backends.webrockets_backend.Configuration")
     def test_filter_mode_logs_message_type(self, cfg_patch):
         cfg_patch.return_value.get.return_value = {

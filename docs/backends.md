@@ -86,6 +86,7 @@ conn.broadcast([_GLOBAL_ROOM], data, exclude_self=False)
 | Initial `"connected"` message | ✓ | ✓ |
 | Fan-out to all clients (incl. sender) | ✓ | ✓ |
 | Optional message filtering / logging | ✓ | ✓ |
+| Inbound frame guard (see [events](events.md)) | ✓ | ✓ (same `carrier_rejection` function) |
 | `max_msg_size` enforcement | ✓ | ✗ (not exposed in Python API) |
 | SSL / TLS (server-terminated) | ✓ (serves `wss://` directly) | ✗ (use Tornado or a reverse proxy) |
 | `MessageBusEventHandler.on()` emitter | ✓ | ✗ (Tornado-internal, not used externally) |

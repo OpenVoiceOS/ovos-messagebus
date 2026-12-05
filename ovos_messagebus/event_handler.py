@@ -13,6 +13,8 @@
 # limitations under the License.
 #
 """Define the web socket event handler for the message bus."""
+from __future__ import annotations
+
 import json
 import sys
 import traceback
@@ -25,6 +27,41 @@ from pyee import EventEmitter
 from tornado.websocket import WebSocketHandler
 
 client_connections = []
+
+
+def carrier_rejection(message: str) -> list[str] | None:
+    """Apply the inbound frame guard shared by all backends.
+
+    Returns None when `message` is to be relayed. Otherwise the message must
+    be dropped, and the result lists the frames to broadcast to all clients
+    (empty: drop silently).
+
+    * valid JSON that is not an object is dropped (OVOS-MSG-1 §6.1)
+    * a `context.session` that is present, not None and not an object is
+      dropped with an `ovos.session.rejected` broadcast (OVOS-SESSION-1 §2.5)
+    """
+    try:
+        parsed = json.loads(message)
+    except Exception:
+        return None
+    if not isinstance(parsed, dict):
+        LOG.warning("dropping a frame that is valid JSON but not an object")
+        return []
+    context = parsed.get("context")
+    if not isinstance(context, dict):
+        return None
+    session = context.get("session")
+    if session is None or isinstance(session, dict):
+        return None
+
+    msg_type = parsed.get("type")
+    LOG.warning(f"dropping message with malformed session carrier: {msg_type}")
+    rejection_context = {}
+    if context.get("utterance_id"):
+        rejection_context["utterance_id"] = context["utterance_id"]
+    return [Message("ovos.session.rejected",
+                    data={"msg_type": msg_type, "reason": "malformed_carrier"},
+                    context=rejection_context).serialize()]
 
 
 class MessageBusEventHandler(WebSocketHandler):
@@ -48,35 +85,13 @@ class MessageBusEventHandler(WebSocketHandler):
         return Configuration().get("websocket", {}).get("max_msg_size", 10) * 1024 * 1024
 
     def _reject_malformed_carrier(self, message: str) -> bool:
-        """Drop `message` and broadcast `ovos.session.rejected` if its
-        `context.session` is present but not a JSON object (OVOS-SESSION-1
-        §2.5). Returns True if the message was rejected (caller must not
-        relay it)."""
-        try:
-            parsed = json.loads(message)
-        except Exception:
+        """Return True if `message` was dropped by the carrier guard."""
+        rejection = carrier_rejection(message)
+        if rejection is None:
             return False
-        if not isinstance(parsed, dict):
-            # OVOS-MSG-1 §6.1: not a Message, so drop it and keep the connection
-            LOG.warning("dropping a frame that is valid JSON but not an object")
-            return True
-        context = parsed.get("context")
-        if not isinstance(context, dict):
-            return False
-        if "session" not in context or context["session"] is None or \
-                isinstance(context["session"], dict):
-            return False
-
-        msg_type = parsed.get("type")
-        LOG.warning(f"dropping message with malformed session carrier: {msg_type}")
-        rejection_context = {}
-        if context.get("utterance_id"):
-            rejection_context["utterance_id"] = context["utterance_id"]
-        rejection = Message("ovos.session.rejected",
-                             data={"msg_type": msg_type, "reason": "malformed_carrier"},
-                             context=rejection_context).serialize()
-        for client in client_connections:
-            client.write_message(rejection)
+        for frame in rejection:
+            for client in client_connections:
+                client.write_message(frame)
         return True
 
     def on_message(self, message):
