@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.2.5a1](https://github.com/OpenVoiceOS/ovos-messagebus/tree/0.2.5a1) (2026-12-05)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-messagebus/compare/0.2.4a3...0.2.5a1)
+
+**Closed issues:**
+
+- fix: bus message of type error logs an exception for each frame in filter mode [\#94](https://github.com/OpenVoiceOS/ovos-messagebus/issues/94)
+- fix: bus.on\(\) handlers fire only when websocket.filter is on [\#93](https://github.com/OpenVoiceOS/ovos-messagebus/issues/93)
+
+**Merged pull requests:**
+
+- fix: bus.on\(\) handlers run without filter; no exception log for error messages [\#97](https://github.com/OpenVoiceOS/ovos-messagebus/pull/97) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.2.4a3](https://github.com/OpenVoiceOS/ovos-messagebus/tree/0.2.4a3) (2026-12-05)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-messagebus/compare/0.2.4a2...0.2.4a3)
