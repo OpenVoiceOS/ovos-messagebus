@@ -16,6 +16,7 @@
 from __future__ import annotations
 
 import json
+import math
 import sys
 import traceback
 
@@ -29,6 +30,21 @@ from tornado.websocket import WebSocketHandler
 client_connections = []
 
 
+def _reject_constant(name: str):
+    raise ValueError(f"non-finite number: {name}")
+
+
+def _finite_float(text: str) -> float:
+    value = float(text)
+    if math.isinf(value):
+        raise ValueError(f"number out of range: {text}")
+    return value
+
+
+_FINITE_DECODER = json.JSONDecoder(parse_constant=_reject_constant,
+                                   parse_float=_finite_float)
+
+
 def carrier_rejection(message: str) -> list[str] | None:
     """Apply the inbound frame guard shared by all backends.
 
@@ -36,13 +52,16 @@ def carrier_rejection(message: str) -> list[str] | None:
     be dropped, and the result lists the frames to broadcast to all clients
     (empty: drop silently).
 
-    * a frame that does not parse as JSON is dropped (OVOS-MSG-1 §6.1)
+    * a frame that does not parse as JSON is dropped (OVOS-MSG-1 §6.1); a
+      number that is not finite (`NaN`, `Infinity`, `1e999`) is not JSON
     * valid JSON that is not an object is dropped (OVOS-MSG-1 §6.1)
     * a `context.session` that is present, not None and not an object is
       dropped with an `ovos.session.rejected` broadcast (OVOS-SESSION-1 §2.5)
     """
     try:
-        parsed = json.loads(message)
+        if isinstance(message, (bytes, bytearray)):
+            message = message.decode(json.detect_encoding(message), "surrogatepass")
+        parsed = _FINITE_DECODER.decode(message)
     except (ValueError, RecursionError):  # RecursionError: deeply nested JSON
         LOG.warning("dropping a frame that is not JSON")
         return []

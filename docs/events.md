@@ -106,7 +106,7 @@ DEBUG: <msg_type> source: [...] destination: [...]
 
 The bus excludes message types listed in `filter_logs` from this log (default: `["gui.status.request", "gui.page.upload"]`).
 
-Filter mode does **not** affect message delivery. The bus still broadcasts every message to every client, except the frames that the bus drops. Three kinds of frame are dropped in every mode: a frame that is not JSON, valid JSON that is not an object, and a Message whose `context.session` is present, not null and not an object. Both backends apply the same check (`carrier_rejection` in `event_handler.py`). The bus logs the first and second kinds at WARNING level and drops them. The third kind is dropped and the bus broadcasts one `ovos.session.rejected` Message. Filter mode logs deserialization failures at DEBUG level for a frame that is JSON but not a valid Message, and forwards the raw payload unchanged.
+Filter mode does **not** affect message delivery. The bus still broadcasts every message to every client, except the frames that the bus drops. Three kinds of frame are dropped in every mode: a frame that is not JSON (a number that is `NaN`, `Infinity`, `-Infinity` or out of the float range, such as `1e999`, makes a frame not JSON), valid JSON that is not an object, and a Message whose `context.session` is present, not null and not an object. Both backends apply the same check (`carrier_rejection` in `event_handler.py`). The bus logs the first and second kinds at WARNING level and drops them. The third kind is dropped and the bus broadcasts one `ovos.session.rejected` Message. Filter mode logs deserialization failures at DEBUG level for a frame that is JSON but not a valid Message, and forwards the raw payload unchanged.
 
 ---
 
