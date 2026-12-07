@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.6a1](https://github.com/OpenVoiceOS/ovos-messagebus/tree/0.2.6a1) (2026-12-07)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-messagebus/compare/0.2.5a1...0.2.6a1)
+
+**Merged pull requests:**
+
+- fix: no upper bound on our own packages [\#99](https://github.com/OpenVoiceOS/ovos-messagebus/pull/99) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.2.5a1](https://github.com/OpenVoiceOS/ovos-messagebus/tree/0.2.5a1) (2026-12-05)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-messagebus/compare/0.2.4a3...0.2.5a1)
