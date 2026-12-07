@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.2.7a1](https://github.com/OpenVoiceOS/ovos-messagebus/tree/0.2.7a1) (2026-12-07)
+
+[Full Changelog](https://github.com/OpenVoiceOS/ovos-messagebus/compare/0.2.6a1...0.2.7a1)
+
+**Closed issues:**
+
+- The frame guard relays a frame with NaN, Infinity or an overflowing number \(OVOS-MSG-1 §6\) [\#101](https://github.com/OpenVoiceOS/ovos-messagebus/issues/101)
+
+**Merged pull requests:**
+
+- fix: drop a frame with NaN, Infinity or an overflowing number [\#102](https://github.com/OpenVoiceOS/ovos-messagebus/pull/102) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.2.6a1](https://github.com/OpenVoiceOS/ovos-messagebus/tree/0.2.6a1) (2026-12-07)
 
 [Full Changelog](https://github.com/OpenVoiceOS/ovos-messagebus/compare/0.2.5a1...0.2.6a1)
