@@ -411,3 +411,61 @@ class TestHandlerDelivery:
             event_handler.client_connections[:] = original
         log.exception.assert_not_called()
         handler.write_message.assert_called_once_with("{}")
+
+
+class TestNonFiniteNumbers:
+    """OVOS-MSG-1 §6: a Message is JSON with finite numbers."""
+
+    @pytest.mark.parametrize("frame", [
+        '{"type":"a.b","data":{"x":NaN},"context":{}}',
+        '{"type":"a.b","data":{},"context":{"x":Infinity}}',
+        '{"type":"a.b","data":{"x":[1,[-Infinity]]},"context":{}}',
+        '{"type":"a.b","data":{"x":1e999},"context":{}}',
+        '{"type":"a.b","data":{"x":-1e999},"context":{}}',
+        b'{"type":"a.b","data":{"x":NaN},"context":{}}',
+        '{"type":"a.b","data":{"x":1E+0400},"context":{}}',
+        '{"type":"a.b","data":{"x":1' + "0" * 400 + '.5},"context":{}}',
+    ])
+    def test_non_finite_frame_is_dropped_silently(self, frame):
+        from ovos_messagebus.event_handler import carrier_rejection
+        assert carrier_rejection(frame) == []
+
+    @pytest.mark.parametrize("frame", [
+        '{"type":"a.b","data":{"x":"NaN"},"context":{}}',
+        '{"type":"a.b","data":{"Infinity":1},"context":{}}',
+        '{"type":"a.b","data":{"x":1e308},"context":{}}',
+        '{"type":"a.b","data":{"x":1e-400},"context":{}}',
+        '{"type":"a.b","data":{"x":12345678901234567890},"context":{}}',
+        '  \n{"type":"a.b","data":{},"context":{}}\t ',
+        '{"type":"a.b","data":{},"context":{"session":null}}',
+        b'{"type":"a.b","data":{},"context":{}}',
+        '{"type":"a.b","data":{},"context":{}}'.encode("utf-16"),
+    ])
+    def test_finite_frame_is_relayed(self, frame):
+        from ovos_messagebus.event_handler import carrier_rejection
+        assert carrier_rejection(frame) is None
+
+    @pytest.mark.parametrize("frame", ["zzz", "[1]", "[" * 100000, b"\xff\xfe\xfd"])
+    def test_other_drops_are_unchanged(self, frame):
+        from ovos_messagebus.event_handler import carrier_rejection
+        assert carrier_rejection(frame) == []
+
+    def test_malformed_session_still_rejected(self):
+        from ovos_messagebus.event_handler import carrier_rejection
+        frames = carrier_rejection('{"type":"a.b","data":{},"context":{"session":"x"}}')
+        assert len(frames) == 1
+        assert json.loads(frames[0])["type"] == "ovos.session.rejected"
+
+    def test_handler_relays_to_no_client(self):
+        from ovos_messagebus import event_handler
+        handler = _make_handler()
+        handler.write_message = MagicMock()
+        original = list(event_handler.client_connections)
+        event_handler.client_connections[:] = [handler]
+        try:
+            ws_cfg = {"websocket": {"filter": False}}
+            with patch("ovos_messagebus.event_handler.Configuration", return_value=ws_cfg):
+                handler.on_message('{"type":"a.b","data":{"x":NaN},"context":{}}')
+            handler.write_message.assert_not_called()
+        finally:
+            event_handler.client_connections[:] = original
