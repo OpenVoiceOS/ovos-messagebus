@@ -48,7 +48,8 @@ class _OriginCheck:
     def authenticate(self, conn) -> bool | None:  # noqa: ANN001
         allowed = origin_allowed(conn.headers.get("origin"),
                                  conn.headers.get("host", ""),
-                                 conn.headers.get("user-agent"))
+                                 conn.headers.get("user-agent"),
+                                 conn.headers.get("accept-encoding"))
         return True if allowed else None
 
 

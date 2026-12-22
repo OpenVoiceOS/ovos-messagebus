@@ -110,9 +110,9 @@ The code falls back to `10` MB only when no loaded configuration sets the key. T
 **Default:** `[]`
 **Source:** `event_handler.py` → `origin_allowed()`
 
-The origins that a browser client can connect from, in addition to the default ones. The default accepts a page from a loopback host, and a page from the same IP address that the client uses to reach the bus. The [server page](server.md#prepare) has the full rule. Clients that are not browsers need no entry.
+The origins that a browser client can connect from, in addition to the default ones. The default accepts a page from a loopback host, and a page from the same IP address that the client uses to reach the bus. The [server page](server.md#prepare) has the full rule. A client that is not a browser needs an entry when it sends an `Origin` with a host name other than `localhost`, together with a `User-Agent` or an `Accept-Encoding` header.
 
-Write each entry as `scheme://host` or `scheme://host:port`. An entry matches that scheme, host and port only.
+Write each entry as `scheme://host` or `scheme://host:port`. An entry matches that scheme, host and port only. The bus skips an entry that is not an origin, such as `null` or a number, and logs one warning that names it.
 
 ```json
 {

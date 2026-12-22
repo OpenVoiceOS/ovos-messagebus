@@ -21,6 +21,7 @@ import math
 import re
 import sys
 import traceback
+from functools import lru_cache
 from urllib.parse import urlsplit
 
 from ovos_bus_client.message import Message
@@ -123,25 +124,50 @@ def _is_local_origin(host: str, host_header: str) -> bool:
             and address == _ip_address(match[1].strip("[]")))
 
 
+@lru_cache(maxsize=None)
+def _warn_bad_entry(entry: str) -> None:
+    LOG.warning(f"Ignored websocket.allowed_origins entry {entry}")
+
+
+def _allowed_origins() -> set:
+    """Return the configured parsed origins, and "*" when it is listed."""
+    entries = Configuration().get("websocket", {}).get("allowed_origins")
+    if entries is None:
+        return set()
+    if not isinstance(entries, list):
+        entries = [entries]
+    allowed = set()
+    for entry in entries:
+        parsed = entry
+        if entry != "*":
+            parsed = (_parse_origin(entry.rstrip("/"))
+                      if isinstance(entry, str) else None)
+        if parsed is None:
+            _warn_bad_entry(repr(entry))
+        else:
+            allowed.add(parsed)
+    return allowed
+
+
 def origin_allowed(origin: str | None, host_header: str,
-                   user_agent: str | None) -> bool:
+                   user_agent: str | None,
+                   accept_encoding: str | None) -> bool:
     """Apply the handshake origin rule shared by all backends.
 
-    A browser always sends a User-Agent header, so a handshake without one
-    comes from another kind of client. `websocket-client` is one: it sends
-    an Origin header and no User-Agent header.
+    A handshake with neither a User-Agent nor an Accept-Encoding header is
+    not from a browser. `websocket-client` sends an Origin header and neither
+    of the two. A browser with a changed configuration can send no
+    User-Agent, but it still sends Accept-Encoding.
     """
-    if origin is None or user_agent is None:
+    if origin is None or (user_agent is None and accept_encoding is None):
         return True
-    allowed = Configuration().get("websocket", {}).get("allowed_origins") or []
-    if isinstance(allowed, str):
-        allowed = [allowed]
+    allowed = _allowed_origins()
     if "*" in allowed:
         return True
     parsed = _parse_origin(origin)
     if parsed is not None and (
             _is_local_origin(parsed[1], host_header)
-            or parsed in [_parse_origin(entry.rstrip("/")) for entry in allowed]):
+            or parsed in allowed):
         return True
     LOG.warning(f"Refused websocket handshake from origin {origin!r}, "
                 "see websocket.allowed_origins")
@@ -229,7 +255,8 @@ class MessageBusEventHandler(WebSocketHandler):
         # not check_origin(): Tornado 6.6 skips it when Origin equals Host
         headers = self.request.headers
         if not origin_allowed(headers.get("Origin"), headers.get("Host", ""),
-                              headers.get("User-Agent")):
+                              headers.get("User-Agent"),
+                              headers.get("Accept-Encoding")):
             self.set_status(403)
             self.finish()
 

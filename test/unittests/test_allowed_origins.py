@@ -96,10 +96,10 @@ class _Server:
                     raise
                 time.sleep(0.1)
 
-    def handshake(self, origin, host=None, header=()) -> int:
+    def handshake(self, origin, host=None, header=(BROWSER,)) -> int:
         """Return the HTTP status of the handshake."""
         # as a plain header, so that an empty Origin is sent as it is
-        headers = [BROWSER, *header]
+        headers = list(header)
         if origin is not None:
             headers.append(f"Origin: {origin}")
         try:
@@ -116,8 +116,13 @@ class _Server:
 
     def stop(self):
         self.process.terminate()
-        self.process.wait(timeout=10)
-        self.home.cleanup()
+        try:
+            self.process.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            self.process.kill()
+            self.process.wait()
+        finally:
+            self.home.cleanup()
 
 
 class _OriginRule:
@@ -143,8 +148,56 @@ class _OriginRule:
     def test_fetch_metadata_does_not_skip_the_rule(self):
         status = self.server.handshake(
             "http://other.example.com", "other.example.com",
-            header=["Sec-Fetch-Site: same-origin"])
+            header=[BROWSER, "Sec-Fetch-Site: same-origin"])
         self.assertEqual(status, self.refusal)
+
+    def test_accept_encoding_without_user_agent(self):
+        status = self.server.handshake(
+            "http://other.example.com", header=["Accept-Encoding: gzip"])
+        self.assertEqual(status, self.refusal)
+
+    def test_accept_encoding_with_a_non_ascii_user_agent(self):
+        status = self.server.handshake(
+            "http://other.example.com",
+            header=["User-Agent: Moz\u00e9", "Accept-Encoding: gzip"])
+        self.assertEqual(status, self.refusal)
+
+    def test_neither_header(self):
+        status = self.server.handshake("http://other.example.com", header=())
+        self.assertEqual(status, 101)
+
+    def test_bad_entries_are_skipped(self):
+        server = _Server(self.module, [
+            None, 5, "listed.example.net", "https://listed.example.com"])
+        self.addCleanup(server.stop)
+        for _ in range(2):
+            self.assertEqual(
+                server.handshake("https://listed.example.com"), 101)
+            self.assertEqual(server.handshake("http://localhost"), 101)
+            self.assertEqual(
+                server.handshake("http://other.example.com"), self.refusal)
+        log = server.log.read_text().splitlines()
+        for entry in ("None", "5", "'listed.example.net'"):
+            with self.subTest(entry=entry):
+                self.assertEqual(
+                    len([line for line in log if line.endswith(
+                        f"websocket.allowed_origins entry {entry}")]), 1)
+
+    def test_value_of_a_wrong_type(self):
+        for value in (5, True):
+            with self.subTest(value=value):
+                server = _Server(self.module, value)
+                self.addCleanup(server.stop)
+                for _ in range(2):
+                    self.assertEqual(
+                        server.handshake("http://localhost"), 101)
+                    self.assertEqual(
+                        server.handshake("http://other.example.com"),
+                        self.refusal)
+                self.assertEqual(
+                    len([line for line in server.log.read_text().splitlines()
+                         if line.endswith(
+                             f"websocket.allowed_origins entry {value}")]), 1)
 
     def test_websocket_client_defaults_with_a_host_name(self):
         # websocket-client, as ovos-bus-client calls it: Origin mirrors Host
