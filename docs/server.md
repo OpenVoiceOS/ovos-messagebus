@@ -32,9 +32,21 @@ When `self.filter` is `True` (read from `mycroft.conf["websocket"]["filter"]`), 
 
 Removes the handler from `client_connections` when the connection drops.
 
-#### `check_origin(origin) → bool`
+#### `prepare()`
 
-Always returns `True`. OVOS does not enforce CORS or origin checks. Any WebSocket client can connect.
+Applies the origin rule of [`websocket.allowed_origins`](configuration.md#allowed_origins) through `origin_allowed()`, which both backends use. The Tornado backend answers a refused handshake with status 403. The webrockets backend answers with status 401, because webrockets fixes that status.
+
+The bus accepts a handshake when one of these is true:
+
+- The request has no `Origin` header.
+- The request has neither a `User-Agent` header nor an `Accept-Encoding` header. `websocket-client`, which `ovos-bus-client` uses, sends an `Origin` header and neither of the two.
+- The host of the origin is `localhost`, an address in `127.0.0.0/8`, or `::1`.
+- The host of the origin and the host of the `Host` header are the same IP address. The port is not compared.
+- `allowed_origins` contains the origin, or `"*"`.
+
+The bus skips an entry of `allowed_origins` that is not an origin, and logs one warning that names it.
+
+`check_origin()` returns `True`, because `prepare()` runs first.
 
 #### `max_message_size` (property)
 

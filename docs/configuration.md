@@ -16,13 +16,14 @@
     "ssl_cert": "",
     "ssl_key": "",
     "max_msg_size": 25,
+    "allowed_origins": [],
     "filter": false,
     "filter_logs": ["gui.status.request", "gui.page.upload"]
   }
 }
 ```
 
-The defaults come from `ovos_config/mycroft.conf` in the `ovos-config` package.
+The defaults come from `ovos_config/mycroft.conf` in the `ovos-config` package. The default of `allowed_origins` comes from the bus code.
 
 ---
 
@@ -100,6 +101,28 @@ config.get("websocket", {}).get("max_msg_size", 10) * 1024 * 1024
 ```
 
 The code falls back to `10` MB only when no loaded configuration sets the key. The `ovos_config/mycroft.conf` file sets `25` MB. Messages larger than the limit cause Tornado to close the connection. Increase this value if you pass large payloads (for example base64-encoded images through `gui.page.upload`).
+
+---
+
+### `allowed_origins`
+
+**Type:** list of strings
+**Default:** `[]`
+**Source:** `event_handler.py` → `origin_allowed()`
+
+The origins that a browser client can connect from, in addition to the default ones. The default accepts a page from a loopback host, and a page from the same IP address that the client uses to reach the bus. The [server page](server.md#prepare) has the full rule. A client that is not a browser needs an entry when it sends an `Origin` with a host name other than `localhost`, together with a `User-Agent` or an `Accept-Encoding` header.
+
+Write each entry as `scheme://host` or `scheme://host:port`. An entry matches that scheme, host and port only. The bus skips an entry that is not an origin, such as `null` or a number, and logs one warning that names it.
+
+```json
+{
+  "websocket": {
+    "allowed_origins": ["https://dashboard.example.com", "http://mybox.local:8005"]
+  }
+}
+```
+
+A page that the browser loads from a host name, such as `mybox.local`, needs an entry. The value `"*"` accepts every origin, which includes `null` and pages opened from a file.
 
 ---
 

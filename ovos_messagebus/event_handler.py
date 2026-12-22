@@ -15,10 +15,14 @@
 """Define the web socket event handler for the message bus."""
 from __future__ import annotations
 
+import ipaddress
 import json
 import math
+import re
 import sys
 import traceback
+from functools import lru_cache
+from urllib.parse import urlsplit
 
 from ovos_bus_client.message import Message
 from ovos_bus_client.session import SessionManager
@@ -83,6 +87,90 @@ def carrier_rejection(message: str) -> list[str] | None:
     return [Message("ovos.session.rejected",
                     data={"msg_type": msg_type, "reason": "malformed_carrier"},
                     context=rejection_context).serialize()]
+
+
+_AUTHORITY = re.compile(r"(\[[0-9a-fA-F:.]+\]|[^\[\]@:,\s]+)(:\d+)?")
+
+
+def _parse_origin(origin: str) -> tuple[str, str, int | None] | None:
+    """Split `scheme://host[:port]`; None for `null` and malformed values."""
+    try:
+        parts = urlsplit(origin)
+        port = parts.port
+    except ValueError:
+        return None
+    if (not parts.scheme or parts.path or parts.query or parts.fragment
+            or not _AUTHORITY.fullmatch(parts.netloc)):
+        return None
+    return (parts.scheme, parts.hostname,
+            port or {"http": 80, "https": 443}.get(parts.scheme))
+
+
+def _ip_address(host: str):
+    try:
+        return ipaddress.ip_address(host)
+    except ValueError:
+        return None
+
+
+def _is_local_origin(host: str, host_header: str) -> bool:
+    """True for a loopback origin, or for the IP address the request names."""
+    address = _ip_address(host)
+    if host == "localhost" or (address is not None and address.is_loopback):
+        return True
+    # IP addresses only: a host name does not say which address was reached
+    match = _AUTHORITY.fullmatch(host_header)
+    return (address is not None and match is not None
+            and address == _ip_address(match[1].strip("[]")))
+
+
+@lru_cache(maxsize=None)
+def _warn_bad_entry(entry: str) -> None:
+    LOG.warning(f"Ignored websocket.allowed_origins entry {entry}")
+
+
+def _allowed_origins() -> set:
+    """Return the configured parsed origins, and "*" when it is listed."""
+    entries = Configuration().get("websocket", {}).get("allowed_origins")
+    if entries is None:
+        return set()
+    if not isinstance(entries, list):
+        entries = [entries]
+    allowed = set()
+    for entry in entries:
+        parsed = entry
+        if entry != "*":
+            parsed = (_parse_origin(entry.rstrip("/"))
+                      if isinstance(entry, str) else None)
+        if parsed is None:
+            _warn_bad_entry(repr(entry))
+        else:
+            allowed.add(parsed)
+    return allowed
+
+
+def origin_allowed(origin: str | None, host_header: str,
+                   user_agent: str | None,
+                   accept_encoding: str | None) -> bool:
+    """Apply the handshake origin rule shared by all backends.
+
+    The bus treats a handshake with neither a User-Agent nor an
+    Accept-Encoding header as a client that is not a browser.
+    `websocket-client` sends an Origin header and neither of the two.
+    """
+    if origin is None or (user_agent is None and accept_encoding is None):
+        return True
+    allowed = _allowed_origins()
+    if "*" in allowed:
+        return True
+    parsed = _parse_origin(origin)
+    if parsed is not None and (
+            _is_local_origin(parsed[1], host_header)
+            or parsed in allowed):
+        return True
+    LOG.warning(f"Refused websocket handshake from origin {origin!r}, "
+                "see websocket.allowed_origins")
+    return False
 
 
 class MessageBusEventHandler(WebSocketHandler):
@@ -162,5 +250,14 @@ class MessageBusEventHandler(WebSocketHandler):
         else:
             self.write_message(json.dumps(channel_message))
 
+    def prepare(self):
+        # not check_origin(): Tornado 6.6 skips it when Origin equals Host
+        headers = self.request.headers
+        if not origin_allowed(headers.get("Origin"), headers.get("Host", ""),
+                              headers.get("User-Agent"),
+                              headers.get("Accept-Encoding")):
+            self.set_status(403)
+            self.finish()
+
     def check_origin(self, origin):
-        return True
+        return True  # prepare() applies the rule
