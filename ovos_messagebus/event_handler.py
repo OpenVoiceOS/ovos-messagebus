@@ -154,10 +154,9 @@ def origin_allowed(origin: str | None, host_header: str,
                    accept_encoding: str | None) -> bool:
     """Apply the handshake origin rule shared by all backends.
 
-    A handshake with neither a User-Agent nor an Accept-Encoding header is
-    not from a browser. `websocket-client` sends an Origin header and neither
-    of the two. A browser with a changed configuration can send no
-    User-Agent, but it still sends Accept-Encoding.
+    The bus treats a handshake with neither a User-Agent nor an
+    Accept-Encoding header as a client that is not a browser.
+    `websocket-client` sends an Origin header and neither of the two.
     """
     if origin is None or (user_agent is None and accept_encoding is None):
         return True
