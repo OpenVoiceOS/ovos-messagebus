@@ -56,7 +56,7 @@ python -m ovos_messagebus.backends.webrockets_backend
 ```
 
 This backend reads the same `mycroft.conf["websocket"]` configuration as Tornado
-(`host`, `port`, `route`, `filter`, `filter_logs`).
+(`host`, `port`, `route`, `filter`, `filter_logs`, `allowed_origins`).
 
 ### Architecture
 
@@ -87,6 +87,7 @@ conn.broadcast([_GLOBAL_ROOM], data, exclude_self=False)
 | Fan-out to all clients (incl. sender) | ✓ | ✓ |
 | Optional message filtering / logging | ✓ | ✓ |
 | Inbound frame guard (see [events](events.md)) | ✓ | ✓ (same `carrier_rejection` function) |
+| Origin rule ([`allowed_origins`](configuration.md#allowed_origins)) | ✓ (refuses with 403) | ✓ (refuses with 401) |
 | `max_msg_size` enforcement | ✓ | ✗ (not exposed in Python API) |
 | SSL / TLS (server-terminated) | ✓ (serves `wss://` directly) | ✗ (use Tornado or a reverse proxy) |
 | `MessageBusEventHandler.on()` emitter | ✓ | ✗ (Tornado-internal, not used externally) |

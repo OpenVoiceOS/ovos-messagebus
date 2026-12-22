@@ -10,6 +10,7 @@ jobs:
     secrets: inherit
     with:
       python_version: "3.11"
+      install_extras: "test,webrockets"
       test_path: "test/unittests"
       coverage_source: "ovos_messagebus"
       pr_comment: true

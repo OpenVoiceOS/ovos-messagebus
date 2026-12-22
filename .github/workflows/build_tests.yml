@@ -12,5 +12,6 @@ jobs:
     secrets: inherit
     with:
       python_versions: '["3.10", "3.11", "3.12", "3.13"]'
+      install_extras: "test,webrockets"
       test_path: "test/unittests"
       pr_comment: true

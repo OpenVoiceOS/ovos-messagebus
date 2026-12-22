@@ -24,7 +24,7 @@ import time
 from ovos_bus_client.message import Message
 from ovos_bus_client.session import SessionManager
 from ovos_config import Configuration
-from ovos_messagebus.event_handler import carrier_rejection
+from ovos_messagebus.event_handler import carrier_rejection, origin_allowed
 from ovos_messagebus.load_config import load_message_bus_config
 from ovos_utils import wait_for_exit_signal
 from ovos_utils.log import LOG, init_service_logger
@@ -39,6 +39,17 @@ except ImportError as exc:  # pragma: no cover
     ) from exc
 
 _GLOBAL_ROOM: str = "__ovos_bus__"
+
+
+class _OriginCheck:
+    """webrockets authentication class: the only hook that sees the headers
+    and refuses a handshake. webrockets fixes the refusal status at 401."""
+
+    def authenticate(self, conn) -> bool | None:  # noqa: ANN001
+        allowed = origin_allowed(conn.headers.get("origin"),
+                                 conn.headers.get("host", ""),
+                                 conn.headers.get("user-agent"))
+        return True if allowed else None
 
 
 def _build_server(config) -> WebsocketServer:  # noqa: ANN001
@@ -70,7 +81,8 @@ def _build_server(config) -> WebsocketServer:  # noqa: ANN001
     route_path = config.route.lstrip("/")
 
     # default_group makes every new connection join _GLOBAL_ROOM.
-    route = server.create_route(route_path, default_group=_GLOBAL_ROOM)
+    route = server.create_route(route_path, default_group=_GLOBAL_ROOM,
+                                authentication_classes=[_OriginCheck()])
 
     @route.connect(when="after")  # type: ignore[arg-type]
     def _on_connect(conn) -> None:  # noqa: ANN001
