@@ -23,7 +23,7 @@ Put your changes in the user file, `~/.config/mycroft/mycroft.conf`, then restar
 }
 ```
 
-`ovos-bus-client` reads the same section, so clients on the same configuration find the server.
+`ovos-bus-client` reads `host`, `port` and `route` from the same section, so clients on the same configuration find the server.
 
 ## Serve wss://
 
@@ -46,6 +46,8 @@ Put your changes in the user file, `~/.config/mycroft/mycroft.conf`, then restar
    ```
 
 3. Restart the server.
+
+A client must also use `wss://`. In the stable release 1.5.0 of `ovos-bus-client`, `MessageBusClient` does not read `ssl` from the configuration. With that release, pass `ssl=True` to `MessageBusClient`, or install `ovos-bus-client` 2.11.31a1 or later.
 
 When `ssl_cert` or `ssl_key` is not set, the server makes a self-signed certificate. You do not need your own files for this, but you need the `ssl` extra.
 

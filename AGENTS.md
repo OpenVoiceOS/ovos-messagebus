@@ -14,7 +14,7 @@
 | `ovos_messagebus/version.py` | version block that the release workflows write |
 | `benchmark/run_benchmark.py` | load test against a running server |
 | `test/unittests/` | unit and socket tests |
-| `docs/` | user pages, and `check_examples.py`, which compares their tables with the code |
+| `docs/` | user pages, and `check_examples.py`, which compares their tables, code names and links with the repository |
 
 ## Setup and test
 
@@ -42,7 +42,7 @@ The jobs come from `OpenVoiceOS/gh-automations`.
 
 ## Rules
 
-- Pull requests target `dev`. A merged one publishes a prerelease (`release_workflow.yml`).
+- Pull requests target `dev`. A merge that changes more than documentation publishes a prerelease (`release_workflow.yml`).
 - Do not edit `ovos_messagebus/version.py` or `CHANGELOG.md` by hand: the release workflows write them.
 - Both backends must call `carrier_rejection` for each inbound frame. A change to the frame rules changes `docs/events.md`.
 - A change to a `websocket` key changes `docs/configuration.md`. `docs/check_examples.py` fails when the key tables and the code differ.

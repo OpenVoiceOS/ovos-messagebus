@@ -45,7 +45,7 @@ The `started` log line shows that the server thread started. It does not show th
 
 After a start, read the log for a traceback, or connect a client.
 
-A configuration fault stops the process before the thread starts: an empty `host`, `port` or `route` raises `ValueError`, and a configuration with no `websocket` section raises `KeyError`.
+An empty `host`, `port` or `route` raises `ValueError`. This stops the process before the thread starts.
 
 ## Start the server from Python
 

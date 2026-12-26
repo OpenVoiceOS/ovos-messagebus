@@ -7,7 +7,7 @@ verify: python3 docs/check_examples.py
 see: server.md
 -->
 
-This page lists the frames that the server makes itself and the frames that it refuses to relay. Both backends apply the same rules.
+This page lists the frames that the server makes itself and the frames that it refuses to relay. Both backends apply the same rules, except for the size limit.
 
 ## Frames that the server makes
 
@@ -37,10 +37,13 @@ When the dropped message has a `context.utterance_id`, the rejection carries it 
 | Not JSON | dropped, warning in the log |
 | `NaN`, `Infinity`, `-Infinity`, or a decimal number outside the float range, such as `1e999` | dropped as not JSON |
 | JSON that is too deeply nested to parse | dropped as not JSON |
+| An integer with more than 4300 digits (the default limit of Python) | dropped as not JSON |
 | Valid JSON that is not an object | dropped, warning in the log |
 | `context.session` is present, is not `null` and is not an object | dropped, then `ovos.session.rejected` to every client |
 
-The server relays all other frames unchanged. It does not check `type`, `data` or a `context` that is not an object.
+The Tornado server also closes the connection of a client that sends a frame larger than [`max_msg_size`](configuration.md#keys). It does not relay that frame.
+
+The server relays the content of all other frames unchanged. The Tornado server sends a binary frame as a text frame. The server does not check `type`, `data` or a `context` that is not an object.
 
 ## Application messages
 

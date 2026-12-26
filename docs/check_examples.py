@@ -108,6 +108,30 @@ for module in sorted(set(re.findall(r"python -m (ovos_messagebus[\w.]*)", text))
     check(f"module {module} missing",
           [] if path.with_suffix(".py").is_file() or (path / "__main__.py").is_file() else [module], [])
 
+defs = {}
+for name in SOURCES:
+    module = "ovos_messagebus." + name[:-3].replace("/", ".")
+    defs[module] = {node.name for node in ast.parse((PKG / name).read_text()).body
+                    if isinstance(node, (ast.FunctionDef, ast.ClassDef))}
+for module, func in re.findall(r"from (ovos_messagebus[\w.]*) import (\w+)", text):
+    check(f"import {module}.{func} missing", [] if func in defs.get(module, ()) else [func], [])
+for func, module in re.findall(r"`(\w+)\([^`]*\)` in `(ovos_messagebus[\w.]*)`", text):
+    check(f"function {module}.{func} missing", [] if func in defs.get(module, ()) else [func], [])
+
+for page in ["README.md", "docs/events.md"]:
+    blocks = [json.loads(b) for b in re.findall(r"```json\n(.*?)```", (ROOT / page).read_text(), re.S)]
+    check(f"{page} message types not in code",
+          sorted({b["type"] for b in blocks if "type" in b} - set(sent)), [])
+
+shipped = {ticked(r[0]): ticked(r[1]) for r in table}
+for block in re.findall(r"```json\n(.*?)```", (ROOT / "README.md").read_text(), re.S):
+    for key, value in json.loads(block).get("websocket", {}).items():
+        check(f"README value of {key} and the configuration page", [json.dumps(value)], [shipped.get(key)])
+
+for path in pages:
+    links = re.findall(r"\]\((?!http)([^)#]+)", path.read_text())
+    check(f"{path.name} broken links", [t for t in links if not (path.parent / t).exists()], [])
+
 for error in errors:
     print("FAIL", error)
 raise SystemExit(1 if errors else 0)

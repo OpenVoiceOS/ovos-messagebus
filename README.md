@@ -15,7 +15,7 @@ see: docs/index.md
 uv pip install --prerelease=allow ovos-messagebus
 ```
 
-`--prerelease=allow` is necessary: stable release 0.0.10 does not serve `wss://`, does not include the `webrockets` backend and does not drop malformed frames.
+`--prerelease=allow` is necessary: stable release 0.0.10 does not serve `wss://`, does not include the `webrockets` backend and does not have the [frame guard](docs/events.md).
 
 ## Start
 
