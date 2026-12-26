@@ -1,112 +1,67 @@
-# Server
+# How the server works
+<!-- agent-hint
+covers: the path of a frame, start and stop, startup faults, and the Python entry points of the Tornado server
+source: ovos_messagebus/__main__.py, ovos_messagebus/event_handler.py, ovos_messagebus/load_config.py
+generated: no
+verify: python3 docs/check_examples.py
+see: configuration.md, events.md
+-->
 
-## `MessageBusEventHandler`
+This page tells what the default (Tornado) server does with a connection and a frame. Read it to debug the bus or to start it from Python.
 
-**Module:** `ovos_messagebus.event_handler.MessageBusEventHandler`
+## The path of a frame
 
-`MessageBusEventHandler` is a Tornado `WebSocketHandler` subclass that implements the OVOS message bus. All connected clients share a single module-level connection list (`client_connections` in `event_handler.py:27`). The handler broadcasts every received message to every client.
-
----
-
-### Module attributes
-
-| Attribute | Type | Description |
-|---|---|---|
-| `client_connections` | `list` | Module-level list of all open `MessageBusEventHandler` instances |
-
----
-
-### Key methods
-
-#### `open()`
-
-Tornado calls `open()` when a new WebSocket connection opens. The method writes a `connected` message (with `context.session.session_id = "default"`) to the new client only, then appends `self` to the module-level `client_connections` list.
-
-#### `on_message(message)`
-
-Tornado calls `on_message()` for each incoming WebSocket frame. The handler broadcasts the raw message string to **all** connections in `client_connections` (including the sender) by calling `write_message()` on each.
-
-When `self.filter` is `True` (read from `mycroft.conf["websocket"]["filter"]`), the handler deserializes the message first and logs its type, source, destination, and session, unless the type is in `filter_logs`. If deserialization fails, the handler logs the failure at DEBUG level and still broadcasts the raw frame unchanged. This filter mode supports debug monitoring only. It does not affect delivery.
-
-#### `on_close()`
-
-Removes the handler from `client_connections` when the connection drops.
-
-#### `check_origin(origin) → bool`
-
-Always returns `True`. OVOS does not enforce CORS or origin checks. Any WebSocket client can connect.
-
-#### `max_message_size` (property)
-
-Returns the configured maximum WebSocket message size in bytes:
-
-```python
-config.get("websocket", {}).get("max_msg_size", 10) * 1024 * 1024
+```mermaid
+flowchart LR
+    A[Client A sends a frame] --> G{Passes the frame guard?}
+    G -- no --> D[Dropped]
+    G -- yes --> L[Log line and in-process handlers, when in use]
+    L --> B[Content sent unchanged to every client, A included]
 ```
 
-The code falls back to 10 MB when no loaded configuration sets the key. The `mycroft.conf` file of ovos-config sets 25 MB.
+1. A client opens a WebSocket on `route`. The server sends the `connected` greeting to that client only, then adds the client to its list.
+2. The client sends a frame. The [frame guard](events.md) reads it as JSON.
+3. The server sends the content of the frame, unchanged, to each client on the list. The sender receives its own message.
+4. When the connection closes, the server removes the client from the list.
 
----
+The server stores no messages and has no subscriptions. A client does not receive the frames that the bus relayed while the client was disconnected. A client selects the message types that it wants on its own side.
 
-### Broadcast behavior
+## Start and stop
 
-The bus is a fan-out. It does no routing and no topic subscriptions at the server level. The bus forwards each message from a client to every client. It drops three kinds of frame: a frame that is not JSON, a frame that is valid JSON but not an object, and a Message whose `context.session` is present, not null, and not an object. For the third kind, it broadcasts `ovos.session.rejected` to every client. Subscription filtering happens entirely in the client library (`ovos-bus-client`).
+1. The command reads `host`, `port`, `route` and `ssl` from the configuration.
+2. It starts the Tornado I/O loop in a daemon thread. That thread opens the listener.
+3. The main thread logs `Message bus service started!` and waits.
+4. `SIGINT` or `SIGTERM` ends the wait. The process logs `Message bus is shutting down...` and exits.
 
----
+The logger name of the service is `bus`.
 
-## `load_message_bus_config()`
+## Startup faults
 
-**Module:** `ovos_messagebus.load_config`
+The `started` log line shows that the server thread started. It does not show that the listener is open. When the listener fails, the thread ends with a traceback and the process continues to run. Some causes are:
 
-```python
-from ovos_messagebus.load_config import load_message_bus_config
+- another process uses the port,
+- a configured `ssl_cert` or `ssl_key` file does not exist,
+- `ssl` is `true`, no certificate is configured, and the `ssl` extra is not installed.
 
-config = load_message_bus_config()
-# config.host, config.port, config.route, config.ssl
-```
+After a start, read the log for a traceback, or connect a client.
 
-`load_message_bus_config()` reads `mycroft.conf["websocket"]` and returns a `MessageBusConfig` namedtuple:
+An empty `host`, `port` or `route` raises `ValueError`. This stops the process before the thread starts.
 
-| Field | Source key | Default |
-|---|---|---|
-| `host` | `host` | `0.0.0.0` |
-| `port` | `port` | `8181` |
-| `route` | `route` | `/core` |
-| `ssl` | `ssl` | `False` |
-
-Keyword arguments passed to `load_message_bus_config()` override values from the config file:
-
-```python
-config = load_message_bus_config(port=8182)
-```
-
----
-
-## `main()`
-
-**Module:** `ovos_messagebus.__main__`
-
-Entry point for the bus server process.
+## Start the server from Python
 
 ```python
 from ovos_messagebus.__main__ import main
 
-main()
+main(ready_hook=lambda: print("ready"), stopping_hook=lambda: print("stopping"))
 ```
 
-Execution flow:
+`main()` blocks until a signal arrives. It also accepts `error_hook`, but the Tornado server does not call it.
 
-1. Call `load_message_bus_config()` to get the host, port, route, and ssl settings.
-2. Build a Tornado `web.Application` that maps `config.route` to `MessageBusEventHandler`.
-3. If `config.ssl` is truthy, resolve `ssl_options` from `websocket.ssl_cert` and `websocket.ssl_key`
-   (generating and caching a self-signed certificate under the XDG data directory when unset),
-   then bind the application to `config.port` and `config.host` with those `ssl_options`, serving
-   `wss://`. Otherwise bind it plainly, serving `ws://`.
-4. Start the Tornado `IOLoop` in a **daemon thread**.
-5. Block the main thread on `wait_for_exit_signal()` (from `ovos-utils`).
-6. On signal (SIGTERM or SIGINT), the daemon thread exits with the process.
+`load_message_bus_config(**overrides)` in `ovos_messagebus.load_config` returns a named tuple with the fields `host`, `port`, `route` and `ssl`. A non-empty `host`, `port` or `route` argument replaces the configured value. An `ssl` argument replaces the configured value each time you pass it.
 
-Because the IOLoop runs in a daemon thread, it terminates automatically when the main thread receives a shutdown signal. No explicit cleanup step is needed.
+## In-process handlers
+
+`MessageBusEventHandler` is a Tornado `WebSocketHandler`, and each connection has its own object. `handler.on(msg_type, callback)` registers a callback on one such object. The callback receives each `Message` of that type that arrives on that connection. The relay to the clients does not change.
 
 ---
 [Home](index.md) · [Configuration →](configuration.md)
