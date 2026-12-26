@@ -22,7 +22,7 @@
 uv venv
 uv pip install --python .venv/bin/python --prerelease=allow -e ".[test,ssl]"
 .venv/bin/python -m pytest test/unittests
-ruff check .
+uvx ruff check .
 python3 docs/check_examples.py
 ```
 

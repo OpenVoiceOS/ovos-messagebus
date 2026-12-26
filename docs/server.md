@@ -16,12 +16,12 @@ flowchart LR
     A[Client A sends a frame] --> G{Passes the frame guard?}
     G -- no --> D[Dropped]
     G -- yes --> L[Log line and in-process handlers, when in use]
-    L --> B[Sent unchanged to every client, A included]
+    L --> B[Content sent unchanged to every client, A included]
 ```
 
 1. A client opens a WebSocket on `route`. The server sends the `connected` greeting to that client only, then adds the client to its list.
 2. The client sends a frame. The [frame guard](events.md) reads it as JSON.
-3. The server sends the frame, unchanged, to each client on the list. The sender receives its own message.
+3. The server sends the content of the frame, unchanged, to each client on the list. The sender receives its own message.
 4. When the connection closes, the server removes the client from the list.
 
 The server stores no messages and has no subscriptions. A client does not receive the frames that the bus relayed while the client was disconnected. A client selects the message types that it wants on its own side.
