@@ -1,48 +1,76 @@
-# OVOS MessageBus
+# ovos-messagebus
+<!-- agent-hint
+covers: what the bus server does, install, start, the main configuration keys and the links into docs/
+source: ovos_messagebus/__main__.py, ovos_messagebus/event_handler.py, ovos_messagebus/load_config.py, pyproject.toml
+generated: no
+verify: python3 docs/check_examples.py
+see: docs/index.md
+-->
 
-`ovos-messagebus` is the WebSocket message bus server for OpenVoiceOS. Every OVOS service connects to this bus and exchanges `Message` objects with it. The bus does not route messages. It broadcasts each message to every connected client. It drops three kinds of frame: a frame that is not JSON (this includes a frame with `NaN`, `Infinity` or a number that overflows), a frame that is valid JSON but not an object, and a Message whose `context.session` is present, not null, and not an object. For the third kind, it broadcasts `ovos.session.rejected` to every client.
+`ovos-messagebus` is the WebSocket message bus server of [OpenVoiceOS](https://github.com/OpenVoiceOS). The OpenVoiceOS services connect to it and exchange `Message` objects. The server does not route: it sends each accepted frame to every connected client, the sender included.
 
 ## Install
 
 ```bash
-pip install ovos-messagebus
+uv pip install --prerelease=allow ovos-messagebus
 ```
 
-## Usage
+`--prerelease=allow` is necessary: stable release 0.0.10 does not serve `wss://`, does not include the `webrockets` backend and does not drop malformed frames.
 
-Start the server from the command line:
+## Start
 
 ```bash
 ovos-messagebus
 ```
 
-Or run it as a module:
+`python -m ovos_messagebus` does the same. The command takes no arguments. The server reads the `websocket` section of `mycroft.conf`.
 
-```bash
-python -m ovos_messagebus
+The first frame that a client receives is this greeting:
+
+```json
+{"type": "connected", "data": {}, "context": {"session": {"session_id": "default"}}}
 ```
 
-The server reads its connection settings from `mycroft.conf` under the `websocket` key. The shipped
-default `host` is `127.0.0.1`; keep it that way unless you fully control the network (see the manual's
-[Bus Service](https://openvoiceos.github.io/beta-technical-manual/bus-service/) page for why). See
-[docs/configuration.md](docs/configuration.md) for the full list of options, [docs/server.md](docs/server.md)
-for the server internals, and [docs/events.md](docs/events.md) for the message types that flow through the bus.
+## Configuration
 
-## Alternative implementations
+```json
+{
+  "websocket": {
+    "host": "127.0.0.1",
+    "port": 8181,
+    "route": "/core",
+    "ssl": false,
+    "max_msg_size": 25
+  }
+}
+```
 
-- [ovos-rust-messagebus](https://github.com/OscillateLabsLLC/ovos-rust-messagebus): alternative Rust messagebus server implementation.
-- [ovos-messagebus-cpp](https://github.com/OpenVoiceOS/ovos-messagebus-cpp): alternative C++ messagebus server implementation using WebSocket++ (archived).
+These values are in the `mycroft.conf` that `ovos-config` ships. With them, the address is `ws://127.0.0.1:8181/core`. [Configuration](docs/configuration.md) lists all the keys.
 
-`ovos-messagebus` also ships an optional Rust-powered backend (`webrockets`) alongside its default Tornado backend. See [docs/backends.md](docs/backends.md) for setup and benchmark results.
+**The bus has no authentication.** A client that connects can read and send every message. Keep `host` on `127.0.0.1`, and do not forward port 8181 to another network. For remote devices, use [HiveMind](https://github.com/JarbasHiveMind/HiveMind-core).
+
+## Documentation
+
+| Page | What you get there |
+|---|---|
+| [How the server works](docs/server.md) | Start sequence, relay, startup faults, Python entry points |
+| [Configuration](docs/configuration.md) | All keys, TLS and debug logs |
+| [Frames](docs/events.md) | What the server sends and what it drops |
+| [Backends](docs/backends.md) | The optional `webrockets` backend and the benchmark script |
+| [OVOS technical manual: Bus Service](https://openvoiceos.github.io/beta-technical-manual/bus-service/) | The bus in a complete OpenVoiceOS system |
+
+## Other implementations
+
+- [ovos-rust-messagebus](https://github.com/OscillateLabsLLC/ovos-rust-messagebus): a message bus server in Rust.
+- [ovos-messagebus-cpp](https://github.com/OpenVoiceOS/ovos-messagebus-cpp): a message bus server in C++ (archived).
 
 ## Related projects
 
-- [ovos-bus-client](https://github.com/OpenVoiceOS/ovos-bus-client): the client library all services and skills use to connect to this bus.
-- [ovos-core](https://github.com/OpenVoiceOS/ovos-core): intent pipeline and skill orchestration. It connects to this bus as a client.
-- [ovos-audio](https://github.com/OpenVoiceOS/ovos-audio): TTS rendering and audio playback. It connects to this bus as a client.
-- [ovos-gui](https://github.com/OpenVoiceOS/ovos-gui): GUI namespace management. It bridges skills to GUI clients over this bus.
-- [ovos-dinkum-listener](https://github.com/OpenVoiceOS/ovos-dinkum-listener): wake word detection and STT transcription. It connects to this bus as a client.
-- [ovos-PHAL](https://github.com/OpenVoiceOS/ovos-PHAL): the hardware abstraction layer. It connects to this bus as a client.
+[ovos-bus-client](https://github.com/OpenVoiceOS/ovos-bus-client) is the Python client library for this bus. [ovos-core](https://github.com/OpenVoiceOS/ovos-core), [ovos-audio](https://github.com/OpenVoiceOS/ovos-audio), [ovos-gui](https://github.com/OpenVoiceOS/ovos-gui), [ovos-dinkum-listener](https://github.com/OpenVoiceOS/ovos-dinkum-listener) and [ovos-PHAL](https://github.com/OpenVoiceOS/ovos-PHAL) connect to it as clients.
+
+## Credits
+
+The source file headers carry the copyright of Mycroft AI Inc.
 
 ## License
 
